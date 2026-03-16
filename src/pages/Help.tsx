@@ -1,6 +1,6 @@
 import React from 'react';
 import { Layout } from '../components/Layout';
-import { HelpCircle, Mail } from 'lucide-react';
+import { HelpCircle, Send } from 'lucide-react';
 
 export function Help() {
   const faqs = [
@@ -28,11 +28,16 @@ export function Help() {
         </div>
 
         <div className="bg-[#9CD5FF]/20 dark:bg-emerald-900/20 border border-[#9CD5FF]/30 dark:border-emerald-500/30 rounded-2xl p-8 text-center">
-          <Mail className="text-[#9CD5FF] dark:text-emerald-500 mx-auto mb-4" size={32} />
+          <Send className="text-[#9CD5FF] dark:text-emerald-500 mx-auto mb-4" size={32} />
           <h2 className="text-xl font-bold mb-2">Still need help?</h2>
-          <p className="text-[#1A4B6E]/80 dark:text-emerald-100/80 mb-6">Our support team is available Monday-Friday, 9am-5pm EST.</p>
-          <a href="mailto:support@bmfx.com" className="px-6 py-3 bg-[#7AB8E5] dark:bg-emerald-600 hover:bg-[#9CD5FF] dark:hover:bg-emerald-500 text-white rounded-xl font-bold transition-colors inline-block">
-            Contact Support
+          <p className="text-[#1A4B6E]/80 dark:text-emerald-100/80 mb-6">Join our Telegram community for real-time support and discussions.</p>
+          <a 
+            href="https://t.me/BMFXEmpire" 
+            target="_blank" 
+            rel="noopener noreferrer" 
+            className="px-6 py-3 bg-[#7AB8E5] dark:bg-emerald-600 hover:bg-[#9CD5FF] dark:hover:bg-emerald-500 text-white rounded-xl font-bold transition-colors inline-block"
+          >
+            Contact Support on Telegram
           </a>
         </div>
       </div>

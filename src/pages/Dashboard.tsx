@@ -26,8 +26,12 @@ export function Dashboard() {
     try {
       setLoading(true);
       
-      // Calculate total lessons from constants
-      const total = Object.values(LESSONS_DATA).reduce((acc, course) => acc + Object.keys(course).length, 0);
+      // Fetch total lessons from Supabase
+      const { count: total, error: totalError } = await supabase
+        .from('lessons')
+        .select('*', { count: 'exact', head: true });
+      
+      if (totalError) throw totalError;
       
       const { data: progressData, error: progressError } = await supabase
         .from('user_progress')
@@ -38,31 +42,30 @@ export function Dashboard() {
       if (progressError) throw progressError;
 
       const completedCount = progressData.length;
-      const progressPercent = total > 0 ? Math.round((completedCount / total) * 100) : 0;
+      const totalCount = total || 0;
+      const progressPercent = totalCount > 0 ? Math.round((completedCount / totalCount) * 100) : 0;
 
       setStats({
         completedLessons: completedCount,
-        totalLessons: total,
+        totalLessons: totalCount,
         progress: progressPercent
       });
 
-      // Find next lesson to resume
-      let foundNext = false;
-      for (const [courseId, lessons] of Object.entries(LESSONS_DATA)) {
-        const sortedLessonIds = Object.keys(lessons).sort((a, b) => parseInt(a) - parseInt(b));
-        for (const lessonId of sortedLessonIds) {
-          const isCompleted = progressData.some(p => p.course_id === courseId && p.lesson_id === lessonId);
-          if (!isCompleted) {
-            setNextLesson({
-              courseId,
-              lessonId,
-              title: lessons[lessonId].title
-            });
-            foundNext = true;
-            break;
-          }
-        }
-        if (foundNext) break;
+      // Find next lesson to resume from Supabase
+      const { data: allLessons, error: allLessonsError } = await supabase
+        .from('lessons')
+        .select('id, course_id, lesson_id, title, order_index')
+        .order('order_index', { ascending: true });
+      
+      if (allLessonsError) throw allLessonsError;
+
+      const next = allLessons.find(l => !progressData.some(p => p.course_id === l.course_id && p.lesson_id === l.lesson_id));
+      if (next) {
+        setNextLesson({
+          courseId: next.course_id,
+          lessonId: next.lesson_id,
+          title: next.title
+        });
       }
 
     } catch (error) {

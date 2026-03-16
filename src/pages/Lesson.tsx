@@ -8,6 +8,7 @@ import { useAuth } from '../hooks/useAuth';
 import { LESSONS_DATA } from '../constants';
 
 interface LessonContent {
+  id: string;
   title: string;
   video_url: string;
   description: string;
@@ -22,11 +23,26 @@ export function Lesson() {
   const [updating, setUpdating] = useState(false);
   const [lessonContent, setLessonContent] = useState<LessonContent | null>(null);
 
+  const [hasNextLesson, setHasNextLesson] = useState(false);
+
   useEffect(() => {
     if (courseId && lessonId) {
       fetchLessonAndProgress();
+      checkNextLesson();
     }
   }, [profile, courseId, lessonId]);
+
+  const checkNextLesson = async () => {
+    if (!courseId || !lessonId) return;
+    const nextId = (parseInt(lessonId) + 1).toString();
+    const { data } = await supabase
+      .from('lessons')
+      .select('id')
+      .eq('course_id', courseId)
+      .eq('lesson_id', nextId)
+      .maybeSingle();
+    setHasNextLesson(!!data);
+  };
 
   const fetchLessonAndProgress = async () => {
     try {
@@ -35,9 +51,14 @@ export function Lesson() {
       // 1. Fetch Lesson Content from Supabase
       const { data: dbLesson, error: dbError } = await supabase
         .from('lessons')
-        .select('title, video_url, description')
-        .eq('id', `${courseId}-${lessonId}`)
+        .select('id, title, video_url, description')
+        .eq('course_id', courseId)
+        .eq('lesson_id', lessonId)
         .maybeSingle();
+
+      if (dbError) {
+        console.error('Error fetching lesson from DB:', dbError);
+      }
 
       if (dbLesson) {
         setLessonContent(dbLesson);
@@ -46,6 +67,7 @@ export function Lesson() {
         const fallback = LESSONS_DATA[courseId || '']?.[lessonId || ''];
         if (fallback) {
           setLessonContent({
+            id: `${courseId}-${lessonId}`, // Temporary ID for fallback
             title: fallback.title,
             video_url: fallback.videoUrl,
             description: fallback.description
@@ -53,14 +75,13 @@ export function Lesson() {
         }
       }
 
-      // 2. Fetch Progress if logged in
-      if (profile) {
+      // 2. Fetch Progress if logged in and we have a lesson ID
+      if (profile && (dbLesson?.id || lessonId)) {
         const { data: progress, error: progressError } = await supabase
           .from('user_progress')
           .select('is_completed')
           .eq('user_id', profile.id)
-          .eq('course_id', courseId)
-          .eq('lesson_id', lessonId)
+          .eq('lesson_id', dbLesson?.id || lessonId)
           .maybeSingle();
 
         if (progressError && progressError.code !== 'PGRST116') throw progressError;
@@ -74,7 +95,7 @@ export function Lesson() {
   };
 
   const toggleCompletion = async () => {
-    if (!profile || !courseId || !lessonId) return;
+    if (!profile || !lessonContent?.id) return;
     
     setUpdating(true);
     const newStatus = !isCompleted;
@@ -85,11 +106,11 @@ export function Lesson() {
         .from('user_progress')
         .upsert({
           user_id: profile.id,
-          course_id: courseId,
-          lesson_id: lessonId,
-          is_completed: newStatus
+          lesson_id: lessonContent.id,
+          is_completed: newStatus,
+          updated_at: new Date().toISOString()
         }, {
-          onConflict: 'user_id, course_id, lesson_id'
+          onConflict: 'user_id, lesson_id'
         });
 
       if (error) throw error;
@@ -102,7 +123,6 @@ export function Lesson() {
   };
 
   const nextLessonId = (parseInt(lessonId || '0') + 1).toString();
-  const hasNextLesson = !!LESSONS_DATA[courseId || '']?.[nextLessonId];
 
   if (loading && !lessonContent) {
     return (
@@ -170,7 +190,7 @@ export function Lesson() {
         <div className="mb-8 rounded-2xl overflow-hidden border border-zinc-200 dark:border-zinc-800 bg-black shadow-2xl">
           {displayData.video_url ? (
             <LessonPlayer 
-              lessonId={`${courseId}-${lessonId}`}
+              lessonId={lessonContent?.id || `${courseId}-${lessonId}`}
               title={displayData.title}
               videoUrl={displayData.video_url}
               initialProgress={0}

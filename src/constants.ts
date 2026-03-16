@@ -2,7 +2,7 @@ export const LESSONS_DATA: Record<string, Record<string, { title: string, videoU
   'alpha': {
     '1': { 
       title: 'Market Structure 101', 
-      videoUrl: 'https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8',
+      videoUrl: 'https://www.youtube.com/embed/4X4uckVyk9o?si=GNVew549TrLuyCs7',
       description: 'Understanding the foundation of market movements through swing highs and lows.'
     },
     '2': { 

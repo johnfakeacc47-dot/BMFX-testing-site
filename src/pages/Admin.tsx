@@ -13,6 +13,8 @@ import {
 } from 'lucide-react';
 import { supabase } from '../lib/supabaseClient';
 import { format } from 'date-fns';
+import { Toast } from '../components/Toast';
+import { AnimatePresence } from 'motion/react';
 
 interface Profile {
   id: string;
@@ -22,25 +24,43 @@ interface Profile {
   created_at: string;
 }
 
+interface Course {
+  id: string;
+  title: string;
+}
+
 export function Admin() {
   const [users, setUsers] = useState<Profile[]>([]);
+  const [courses, setCourses] = useState<Course[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [updatingId, setUpdatingId] = useState<string | null>(null);
+  const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
   
   // New Lesson Form State
   const [newLesson, setNewLesson] = useState({
-    course_id: 'alpha',
+    course_id: '',
     lesson_id: '',
     title: '',
     description: '',
     video_url: ''
   });
 
+  // New Module Form State
+  const [isAddingModule, setIsAddingModule] = useState(false);
+  const [newModule, setNewModule] = useState({
+    id: '',
+    title: '',
+    description: '',
+    level: 'Beginner',
+    duration: ''
+  });
+
   useEffect(() => {
     fetchUsers();
+    fetchCourses();
   }, []);
 
   const fetchUsers = async () => {
@@ -57,6 +77,23 @@ export function Admin() {
       console.error('Error fetching users:', error);
     } finally {
       setLoading(false);
+    }
+  };
+
+  const fetchCourses = async () => {
+    try {
+      const { data, error } = await supabase
+        .from('courses')
+        .select('id, title')
+        .order('order_index', { ascending: true });
+
+      if (error) throw error;
+      setCourses(data || []);
+      if (data && data.length > 0) {
+        setNewLesson(prev => ({ ...prev, course_id: data[0].id }));
+      }
+    } catch (error) {
+      console.error('Error fetching courses:', error);
     }
   };
 
@@ -85,28 +122,65 @@ export function Admin() {
     setUploading(true);
     
     try {
-      const id = `${newLesson.course_id}-${newLesson.lesson_id}`;
+      let finalCourseId = newLesson.course_id;
+
+      // Create new module if needed
+      if (isAddingModule) {
+        if (!newModule.id || !newModule.title) {
+          throw new Error('Module ID and Title are required');
+        }
+        
+        const { error: moduleError } = await supabase
+          .from('courses')
+          .insert({
+            id: newModule.id,
+            title: newModule.title,
+            description: newModule.description,
+            level: newModule.level,
+            duration: newModule.duration,
+            order_index: courses.length + 1
+          });
+
+        if (moduleError) throw moduleError;
+        finalCourseId = newModule.id;
+        await fetchCourses(); // Refresh courses list
+      }
+
+      const id = `${finalCourseId}-${newLesson.lesson_id}`;
       const { error } = await supabase
         .from('lessons')
         .upsert({
           id,
-          ...newLesson
+          course_id: finalCourseId,
+          lesson_id: newLesson.lesson_id,
+          title: newLesson.title,
+          description: newLesson.description,
+          video_url: newLesson.video_url,
+          order_index: parseInt(newLesson.lesson_id)
         });
 
       if (error) throw error;
       
       setIsModalOpen(false);
+      setIsAddingModule(false);
       setNewLesson({
-        course_id: 'alpha',
+        course_id: courses[0]?.id || 'alpha',
         lesson_id: '',
         title: '',
         description: '',
         video_url: ''
       });
-      alert('Lesson uploaded successfully!');
-    } catch (error) {
+      setNewModule({
+        id: '',
+        title: '',
+        description: '',
+        level: 'Beginner',
+        duration: ''
+      });
+      setToast({ message: 'Lesson uploaded successfully!', type: 'success' });
+    } catch (error: any) {
       console.error('Error uploading lesson:', error);
-      alert('Failed to upload lesson.');
+      setToast({ message: error.message || 'Failed to upload lesson.', type: 'error' });
     } finally {
       setUploading(false);
     }
@@ -270,20 +344,95 @@ export function Admin() {
                 </button>
               </div>
               
-              <form onSubmit={handleUploadLesson} className="p-6 space-y-4">
-                <div className="grid grid-cols-2 gap-4">
-                  <div className="space-y-1">
+              <form onSubmit={handleUploadLesson} className="p-6 space-y-4 max-h-[70vh] overflow-y-auto">
+                <div className="space-y-4">
+                  <div className="flex items-center justify-between">
                     <label className="text-xs font-bold text-zinc-500 uppercase tracking-wider">Module</label>
+                    <button 
+                      type="button"
+                      onClick={() => setIsAddingModule(!isAddingModule)}
+                      className="text-xs font-bold text-[#7AB8E5] dark:text-emerald-500 hover:underline"
+                    >
+                      {isAddingModule ? 'Select Existing' : '+ Add New Module'}
+                    </button>
+                  </div>
+
+                  {isAddingModule ? (
+                    <div className="space-y-3 p-4 bg-zinc-50 dark:bg-zinc-950 rounded-xl border border-zinc-200 dark:border-zinc-800">
+                      <div className="grid grid-cols-2 gap-3">
+                        <div className="space-y-1">
+                          <label className="text-[10px] font-bold text-zinc-400 uppercase">Module ID (slug)</label>
+                          <input 
+                            type="text"
+                            placeholder="e.g. money-market"
+                            value={newModule.id}
+                            onChange={(e) => setNewModule({...newModule, id: e.target.value.toLowerCase().replace(/\s+/g, '-')})}
+                            className="w-full px-3 py-2 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#9CD5FF] dark:focus:ring-emerald-500"
+                            required={isAddingModule}
+                          />
+                        </div>
+                        <div className="space-y-1">
+                          <label className="text-[10px] font-bold text-zinc-400 uppercase">Module Title</label>
+                          <input 
+                            type="text"
+                            placeholder="e.g. Money Market"
+                            value={newModule.title}
+                            onChange={(e) => setNewModule({...newModule, title: e.target.value})}
+                            className="w-full px-3 py-2 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#9CD5FF] dark:focus:ring-emerald-500"
+                            required={isAddingModule}
+                          />
+                        </div>
+                      </div>
+                      <div className="grid grid-cols-2 gap-3">
+                        <div className="space-y-1">
+                          <label className="text-[10px] font-bold text-zinc-400 uppercase">Level</label>
+                          <select 
+                            value={newModule.level}
+                            onChange={(e) => setNewModule({...newModule, level: e.target.value})}
+                            className="w-full px-3 py-2 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#9CD5FF] dark:focus:ring-emerald-500"
+                          >
+                            <option value="Beginner">Beginner</option>
+                            <option value="Intermediate">Intermediate</option>
+                            <option value="Advanced">Advanced</option>
+                          </select>
+                        </div>
+                        <div className="space-y-1">
+                          <label className="text-[10px] font-bold text-zinc-400 uppercase">Duration</label>
+                          <input 
+                            type="text"
+                            placeholder="e.g. 2h 30m"
+                            value={newModule.duration}
+                            onChange={(e) => setNewModule({...newModule, duration: e.target.value})}
+                            className="w-full px-3 py-2 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#9CD5FF] dark:focus:ring-emerald-500"
+                            required={isAddingModule}
+                          />
+                        </div>
+                      </div>
+                      <div className="space-y-1">
+                        <label className="text-[10px] font-bold text-zinc-400 uppercase">Module Description</label>
+                        <textarea 
+                          rows={2}
+                          placeholder="Brief overview of the module..."
+                          value={newModule.description}
+                          onChange={(e) => setNewModule({...newModule, description: e.target.value})}
+                          className="w-full px-3 py-2 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#9CD5FF] dark:focus:ring-emerald-500 resize-none"
+                        />
+                      </div>
+                    </div>
+                  ) : (
                     <select 
                       value={newLesson.course_id}
                       onChange={(e) => setNewLesson({...newLesson, course_id: e.target.value})}
                       className="w-full px-4 py-2 bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#9CD5FF] dark:focus:ring-emerald-500"
                     >
-                      <option value="alpha">Alpha Module</option>
-                      <option value="sighma">Sighma Module</option>
-                      <option value="money-market">Money Market</option>
+                      {courses.map(course => (
+                        <option key={course.id} value={course.id}>{course.title}</option>
+                      ))}
                     </select>
-                  </div>
+                  )}
+                </div>
+
+                <div className="grid grid-cols-2 gap-4">
                   <div className="space-y-1">
                     <label className="text-xs font-bold text-zinc-500 uppercase tracking-wider">Lesson Number</label>
                     <input 
@@ -295,25 +444,24 @@ export function Admin() {
                       className="w-full px-4 py-2 bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#9CD5FF] dark:focus:ring-emerald-500"
                     />
                   </div>
+                  <div className="space-y-1">
+                    <label className="text-xs font-bold text-zinc-500 uppercase tracking-wider">Lesson Title</label>
+                    <input 
+                      type="text" 
+                      placeholder="e.g. Market Structure 101"
+                      required
+                      value={newLesson.title}
+                      onChange={(e) => setNewLesson({...newLesson, title: e.target.value})}
+                      className="w-full px-4 py-2 bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#9CD5FF] dark:focus:ring-emerald-500"
+                    />
+                  </div>
                 </div>
 
                 <div className="space-y-1">
-                  <label className="text-xs font-bold text-zinc-500 uppercase tracking-wider">Lesson Title</label>
-                  <input 
-                    type="text" 
-                    placeholder="e.g. Market Structure 101"
-                    required
-                    value={newLesson.title}
-                    onChange={(e) => setNewLesson({...newLesson, title: e.target.value})}
-                    className="w-full px-4 py-2 bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#9CD5FF] dark:focus:ring-emerald-500"
-                  />
-                </div>
-
-                <div className="space-y-1">
-                  <label className="text-xs font-bold text-zinc-500 uppercase tracking-wider">Video URL (HLS)</label>
+                  <label className="text-xs font-bold text-zinc-500 uppercase tracking-wider">Video URL (YouTube or HLS)</label>
                   <input 
                     type="url" 
-                    placeholder="https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8"
+                    placeholder="https://www.youtube.com/watch?v=... or .m3u8"
                     required
                     value={newLesson.video_url}
                     onChange={(e) => setNewLesson({...newLesson, video_url: e.target.value})}
@@ -351,6 +499,16 @@ export function Admin() {
           </div>
         )}
       </div>
+
+      <AnimatePresence>
+        {toast && (
+          <Toast 
+            message={toast.message} 
+            type={toast.type} 
+            onClose={() => setToast(null)} 
+          />
+        )}
+      </AnimatePresence>
     </Layout>
   );
 }

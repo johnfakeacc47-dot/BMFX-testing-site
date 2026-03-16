@@ -238,6 +238,7 @@ export function Feed() {
       // 1. Delete images from storage if they exist
       if (postToDelete.image_urls && postToDelete.image_urls.length > 0) {
         const paths = postToDelete.image_urls.map(url => {
+          if (!url) return null;
           const parts = url.split('post-images/');
           return parts.length > 1 ? parts[1] : null;
         }).filter(Boolean) as string[];

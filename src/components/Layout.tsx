@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Menu, X, Home, BookOpen, Settings as SettingsIcon, LogOut, MessageSquare, FolderArchive, HelpCircle, ShieldAlert } from 'lucide-react';
+import { Menu, X, Home, BookOpen, Settings as SettingsIcon, LogOut, MessageSquare, FolderArchive, HelpCircle, ShieldAlert, Send } from 'lucide-react';
 import { NavLink, Link } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 import { supabase } from '../lib/supabaseClient';
@@ -81,6 +81,15 @@ export function Layout({ children }: { children: React.ReactNode }) {
             <HelpCircle size={20} className="shrink-0" />
             <span>Help & FAQ</span>
           </NavLink>
+          <a 
+            href="https://t.me/BMFXEmpire" 
+            target="_blank" 
+            rel="noopener noreferrer" 
+            className="flex items-center gap-3 px-4 py-3 rounded-lg text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:bg-zinc-800/50 hover:text-zinc-900 dark:text-zinc-100 transition-colors whitespace-nowrap"
+          >
+            <Send size={20} className="shrink-0" />
+            <span>Telegram Group</span>
+          </a>
 
           <div className="text-xs font-bold text-zinc-500 dark:text-zinc-500 uppercase tracking-wider mb-2 px-4 mt-6">Management</div>
           <NavLink to="/settings" className={navLinkClasses}>
